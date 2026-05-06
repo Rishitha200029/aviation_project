@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  spark-master:
+    image: bitnami/spark:3.5.0
+    environment:
+      - SPARK_MODE=master
+    ports:
+      - '8080:8080'
+      - '7077:7077'
+    volumes:
+      - ./jobs:/opt/bitnami/spark/jobs
+      - ./data:/opt/bitnami/spark/data
+
+  spark-worker:
+    image: bitnami/spark:3.5.0
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_WORKER_CORES=2
+    depends_on:
+      - spark-master
+    volumes:
+      - ./jobs:/opt/bitnami/spark/jobs
+      - ./data:/opt/bitnami/spark/data
+
+  airflow:
+    image: apache/airflow:2.8.2
+    ports:
+      - "8081:8080"
+    environment:
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./jobs:/opt/airflow/jobs
+    command: standalone
+
+  api-backend:
+    image: python:3.10-slim
+    working_dir: /app/api
+    volumes:
+      - ./:/app
+    ports:
+      - "8000:8000"
+    command: >
+      bash -c "pip install fastapi uvicorn requests boto3 && python main.py"
+
+  ui-dashboard:
+    image: node:18-alpine
+    working_dir: /app
+    volumes:
+      - ../:/app
+    ports:
+      - "3000:3000"
+    command: >
+      sh -c "npm install && npm run dev"
+    depends_on:
+      - api-backend
+
